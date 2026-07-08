@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Castled — free chess, any strength</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<style>
+  :root{
+    --bg:#1b1712;
+    --panel:#241f19;
+    --panel-2:#2c261e;
+    --line:#3a3126;
+    --wood-light:#ece2cf;
+    --wood-dark:#8a6640;
+    --ivory:#f2ead9;
+    --muted:#a89a83;
+    --brass:#c98a3b;
+    --gold:#e0b256;
+    --check:#b3453f;
+    --good:#7fa876;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:radial-gradient(1200px 800px at 20% -10%, #2a231a 0%, var(--bg) 55%);
+    color:var(--ivory);
+    font-family:'Inter',sans-serif;
+    min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{
+    max-width:1180px;
+    margin:0 auto;
+    padding:28px 20px 60px;
+  }
+  header{
+    display:flex;
+    align-items:baseline;
+    justify-content:space-between;
+    gap:16px;
+    flex-wrap:wrap;
+    margin-bottom:26px;
+    border-bottom:1px solid var(--line);
+    padding-bottom:18px;
+  }
+  .brand{
+    display:flex;
+    align-items:baseline;
+    gap:12px;
+  }
+  .brand h1{
+    font-family:'Fraunces',serif;
+    font-weight:700;
+    font-size:clamp(28px,4vw,38px);
+    margin:0;
+    letter-spacing:0.5px;
+    color:var(--ivory);
+  }
+  .brand h1 span{color:var(--brass);}
+  .tagline{
+    font-size:13px;
+    color:var(--muted);
+    letter-spacing:0.3px;
+  }
+  .free-badge{
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:1.2px;
+    color:var(--panel);
+    background:var(--gold);
+    padding:5px 10px;
+    border-radius:100px;
+    font-weight:700;
+    align-self:center;
+  }
+
+  .layout{
+    display:grid;
+    grid-template-columns:minmax(320px,640px) 320px;
+    gap:28px;
+    align-items:start;
+  }
+  @media (max-width:880px){
+    .layout{grid-template-columns:1fr;}
+  }
+
+  .board-column{display:flex;flex-direction:column;align-items:center;gap:14px;}
+
+  .status-row{
+    width:100%;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    flex-wrap:wrap;
+  }
+  .turn-pill{
+    display:flex;align-items:center;gap:8px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    padding:8px 14px;
+    border-radius:100px;
+    font-size:13px;
+    font-weight:600;
+  }
+  .turn-dot{width:10px;height:10px;border-radius:50%;background:var(--ivory);border:1px solid #0003;}
+  .turn-dot.b{background:#141210;}
+  .clock{
+    display:flex;gap:10px;
+  }
+  .clock .c{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:6px 12px;
+    font-variant-numeric:tabular-nums;
+    font-weight:700;
+    font-size:14px;
+    min-width:64px;
+    text-align:center;
+    color:var(--muted);
+  }
+  .clock .c.active{color:var(--gold);border-color:var(--brass);}
+  .clock .c.low{color:var(--check);border-color:var(--check);}
+
+  .board-frame{
+    background:linear-gradient(160deg,#4a3620,#2b2015);
+    padding:14px;
+    border-radius:10px;
+    box-shadow:0 20px 50px -20px #000a, inset 0 0 0 1px #00000055;
+  }
+  .board{
+    display:grid;
+    grid-template-columns:repeat(8,1fr);
+    grid-template-rows:repeat(8,1fr);
+    width:min(560px,86vw);
+    height:min(560px,86vw);
+    border-radius:3px;
+    overflow:hidden;
+    box-shadow:0 0 0 1px #0006;
+  }
+  .sq{
+    position:relative;
+    display:flex;align-items:center;justify-content:center;
+    font-size:min(7.2vw,42px);
+    cursor:pointer;
+    user-select:none;
+  }
+  .sq.light{background:var(--wood-light);}
+  .sq.dark{background:var(--wood-dark);}
+  .sq .coord{
+    position:absolute;
+    font-family:'Inter',sans-serif;
+    font-size:9px;
+    font-weight:700;
+    opacity:0.45;
+    top:2px;left:3px;
+  }
+  .sq.light .coord{color:var(--wood-dark);}
+  .sq.dark .coord{color:var(--wood-light);}
+  .sq.selected{box-shadow:inset 0 0 0 3px var(--gold);}
+  .sq.last-move{box-shadow:inset 0 0 0 9999px rgba(224,178,86,0.28);}
+  .sq.check{box-shadow:inset 0 0 0 9999px rgba(179,69,63,0.55);}
+  .sq .dot{
+    position:absolute;
+    width:26%;height:26%;
+    border-radius:50%;
+    background:rgba(20,15,10,0.28);
+    pointer-events:none;
+  }
+  .sq .ring{
+    position:absolute;
+    width:82%;height:82%;
+    border-radius:50%;
+    box-shadow:inset 0 0 0 4px rgba(20,15,10,0.28);
+    pointer-events:none;
+  }
+  .piece{
+    filter:drop-shadow(0 2px 1px rgba(0,0,0,0.35));
+    line-height:1;
+    transition:transform 0.08s ease;
+  }
+  .piece.white{color:#fbf6ea;-webkit-text-stroke:1px #4d3a22;}
+  .piece.black{color:#1c1712;-webkit-text-stroke:1px #00000000;}
+  .sq:active .piece{transform:scale(1.08);}
+
+  .board-controls{
+    display:flex;gap:10px;flex-wrap:wrap;justify-content:center;
+  }
+  button.ctrl{
+    background:var(--panel);
+    color:var(--ivory);
+    border:1px solid var(--line);
+    padding:9px 16px;
+    border-radius:8px;
+    font-family:'Inter',sans-serif;
+    font-size:13px;
+    font-weight:600;
+    cursor:pointer;
+    transition:border-color 0.15s, background 0.15s;
+  }
+  button.ctrl:hover{border-color:var(--brass);background:var(--panel-2);}
+  button.ctrl.primary{background:var(--brass);color:#1b1712;border-color:var(--brass);}
+  button.ctrl.primary:hover{background:var(--gold);}
+  button.ctrl:disabled{opacity:0.4;cursor:not-allowed;}
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding:18px;
+    display:flex;flex-direction:column;gap:18px;
+  }
+  .panel h2{
+    font-family:'Fraunces',serif;
+    font-size:15px;
+    text-transform:uppercase;
+    letter-spacing:1.2px;
+    margin:0 0 10px 0;
+    color:var(--muted);
+    font-weight:600;
+  }
+
+  .opponent-select{display:flex;flex-direction:column;gap:8px;}
+  .bot-row{
+    display:flex;align-items:center;gap:12px;
+    padding:10px 12px;
+    border-radius:9px;
+    border:1px solid var(--line);
+    cursor:pointer;
+    background:var(--panel-2);
+    transition:border-color 0.15s;
+  }
+  .bot-row:hover{border-color:var(--brass);}
+  .bot-row.active{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold);}
+  .bot-row .glyph{
+    font-size:26px;width:34px;text-align:center;color:var(--gold);
+  }
+  .bot-row .meta{display:flex;flex-direction:column;}
+  .bot-row .meta b{font-size:13.5px;}
+  .bot-row .meta span{font-size:11.5px;color:var(--muted);}
+
+  .side-toggle, .clock-select{display:flex;gap:8px;flex-wrap:wrap;}
+  .chip{
+    padding:7px 12px;
+    border-radius:100px;
+    border:1px solid var(--line);
+    background:var(--panel-2);
+    font-size:12.5px;
+    font-weight:600;
+    cursor:pointer;
+  }
+  .chip.active{background:var(--brass);border-color:var(--brass);color:#1b1712;}
+
+  .captured{display:flex;flex-wrap:wrap;gap:2px;min-height:22px;font-size:19px;}
+  .captured span{opacity:0.92;}
+  .cap-row{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted);}
+
+  .history{
+    max-height:220px;
+    overflow-y:auto;
+    font-size:13px;
+    display:grid;
+    grid-template-columns:28px 1fr 1fr;
+    row-gap:4px;
+    column-gap:6px;
+  }
+  .history .num{color:var(--muted);}
+  .history .mv{cursor:default;padding:2px 6px;border-radius:4px;}
+  .history .mv.current{background:var(--panel-2);color:var(--gold);}
+
+  .result-banner{
+    display:none;
+    background:linear-gradient(120deg,var(--brass),var(--gold));
+    color:#1c1712;
+    padding:12px 14px;
+    border-radius:9px;
+    font-weight:700;
+    font-size:14px;
+    text-align:center;
+  }
+  .result-banner.show{display:block;}
+
+  footer{
+    text-align:center;
+    color:var(--muted);
+    font-size:12px;
+    margin-top:36px;
+    letter-spacing:0.3px;
+  }
+
+  ::-webkit-scrollbar{width:8px;}
+  ::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>Cast<span>led</span></h1>
+      <div class="tagline">Free chess. Every bot, no account, no clock ticking on your wallet.</div>
+    </div>
+    <div class="free-badge">100% free</div>
+  </header>
+
+  <div class="layout">
+    <div class="board-column">
+      <div class="status-row">
+        <div class="turn-pill"><div class="turn-dot" id="turnDot"></div><span id="turnLabel">White to move</span></div>
+        <div class="clock" id="clockRow" style="display:none;">
+          <div class="c" id="clockTop">10:00</div>
+          <div class="c" id="clockBottom">10:00</div>
+        </div>
+      </div>
+
+      <div class="result-banner" id="resultBanner"></div>
+
+      <div class="board-frame">
+        <div class="board" id="board"></div>
+      </div>
+
+      <div class="board-controls">
+        <button class="ctrl primary" id="newGameBtn">New game</button>
+        <button class="ctrl" id="undoBtn">Undo</button>
+        <button class="ctrl" id="flipBtn">Flip board</button>
+        <button class="ctrl" id="resignBtn">Resign</button>
+      </div>
+    </div>
+
+    <div class="panel-column" style="display:flex;flex-direction:column;gap:20px;">
+      <div class="panel">
+        <h2>Opponent</h2>
+        <div class="opponent-select" id="botList"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Play as</h2>
+        <div class="side-toggle" id="sideToggle">
+          <div class="chip active" data-side="w">White</div>
+          <div class="chip" data-side="b">Black</div>
+          <div class="chip" data-side="r">Random</div>
+        </div>
+        <h2 style="margin-top:14px;">Clock</h2>
+        <div class="clock-select" id="clockSelect">
+          <div class="chip active" data-min="0">No clock</div>
+          <div class="chip" data-min="3">3 min</div>
+          <div class="chip" data-min="5">5 min</div>
+          <div class="chip" data-min="10">10 min</div>
+          <div class="chip" data-min="15">15 min</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Captured</h2>
+        <div class="cap-row"><span>You</span></div>
+        <div class="captured" id="capMe"></div>
+        <div class="cap-row" style="margin-top:6px;"><span>Bot</span></div>
+        <div class="captured" id="capBot"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Moves</h2>
+        <div class="history" id="history"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>Castled has no accounts, no ratings and no ads — just a board and five bots, from a first-timer to a relentless calculator.</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------- Bot definitions ----------
+  // Each bot: name, glyph (chess rank as strength metaphor), search depth, time budget (ms), blunder chance, description
+  const BOTS = [
+    { id:'pawn',   name:'Pawnbroker', glyph:'♙', depth:1, time:250,  blunder:0.35, desc:'Just learning the rules. Great first opponent.' },
+    { id:'knight', name:'Knight Rider', glyph:'♘', depth:2, time:500,  blunder:0.18, desc:'Knows basic tactics, still trips over forks.' },
+    { id:'bishop', name:'Bishop Prentice', glyph:'♗', depth:3, time:900,  blunder:0.08, desc:'Solid, positional, occasional slip.' },
+    { id:'rook',   name:'Rook Solid', glyph:'♖', depth:4, time:1500, blunder:0.02, desc:'Club-level. Punishes most mistakes.' },
+    { id:'queen',  name:'Queen\'s Gambit-9000', glyph:'♕', depth:5, time:2600, blunder:0.0,  desc:'Calculates hard. Rarely misses a tactic.' },
+  ];
+  let currentBot = BOTS[2];
+
+  // ---------- Game state ----------
+  const game = new Chess();
+  let playerColor = 'w';
+  let boardFlipped = false;
+  let selectedSquare = null;
+  let legalTargets = [];
+  let lastMove = null;
+  let gameActive = true;
+  let clockMinutes = 0;
+  let clocks = { w:0, b:0 };
+  let clockTimer = null;
+  let pendingPromotion = null;
+
+  const FILES = ['a','b','c','d','e','f','g','h'];
+  const PIECE_GLYPH = {
+    w:{ p:'♙', n:'♘', b:'♗', r:'♖', q:'♕', k:'♔' },
+    b:{ p:'♟', n:'♞', b:'♝', r:'♜', q:'♛', k:'♚' }
+  };
+  const PIECE_VALUE = { p:1, n:3, b:3, r:5, q:9, k:0 };
+
+  const boardEl = document.getElementById('board');
+  const turnLabel = document.getElementById('turnLabel');
+  const turnDot = document.getElementById('turnDot');
+  const resultBanner = document.getElementById('resultBanner');
+  const historyEl = document.getElementById('history');
+  const capMeEl = document.getElementById('capMe');
+  const capBotEl = document.getElementById('capBot');
+  const clockRow = document.getElementById('clockRow');
+  const clockTop = document.getElementById('clockTop');
+  const clockBottom = document.getElementById('clockBottom');
+
+  // ---------- Bot list UI ----------
+  const botListEl = document.getElementById('botList');
+  BOTS.forEach(bot=>{
+    const row = document.createElement('div');
+    row.className = 'bot-row' + (bot.id===currentBot.id ? ' active':'');
+    row.dataset.id = bot.id;
+    row.innerHTML = `<div class="glyph">${bot.glyph}</div><div class="meta"><b>${bot.name}</b><span>${bot.desc}</span></div>`;
+    row.addEventListener('click', ()=>{
+      currentBot = bot;
+      document.querySelectorAll('.bot-row').forEach(r=>r.classList.remove('active'));
+      row.classList.add('active');
+    });
+    botListEl.appendChild(row);
+  });
+
+  // ---------- Side / clock selectors ----------
+  let chosenSide = 'w';
+  document.getElementById('sideToggle').addEventListener('click', (e)=>{
+    const chip = e.target.closest('.chip');
+    if(!chip) return;
+    document.querySelectorAll('#sideToggle .chip').forEach(c=>c.classList.remove('active'));
+    chip.classList.add('active');
+    chosenSide = chip.dataset.side;
+  });
+  document.getElementById('clockSelect').addEventListener('click', (e)=>{
+    const chip = e.target.closest('.chip');
+    if(!chip) return;
+    document.querySelectorAll('#clockSelect .chip').forEach(c=>c.classList.remove('active'));
+    chip.classList.add('active');
+    clockMinutes = parseInt(chip.dataset.min,10);
+  });
+
+  // ---------- New game / controls ----------
+  document.getElementById('newGameBtn').addEventListener('click', startNewGame);
+  document.getElementById('undoBtn').addEventListener('click', undoMove);
+  document.getElementById('flipBtn').addEventListener('click', ()=>{ boardFlipped = !boardFlipped; renderBoard(); });
+  document.getElementById('resignBtn').addEventListener('click', ()=>{
+    if(!gameActive) return;
+    endGame((playerColor==='w'?'Black':'White') + ' wins — you resigned.');
+  });
+
+  function startNewGame(){
+    game.reset();
+    selectedSquare = null; legalTargets = []; lastMove = null; pendingPromotion=null;
+    gameActive = true;
+    playerColor = chosenSide === 'r' ? (Math.random()<0.5?'w':'b') : chosenSide;
+    boardFlipped = (playerColor === 'b');
+    resultBanner.classList.remove('show');
+    resultBanner.textContent = '';
+    capMeEl.innerHTML = ''; capBotEl.innerHTML = '';
+    historyEl.innerHTML = '';
+    clearInterval(clockTimer);
+    if(clockMinutes>0){
+      clocks.w = clocks.b = clockMinutes*60;
+      clockRow.style.display='flex';
+      startClock();
+    } else {
+      clockRow.style.display='none';
+    }
+    renderBoard();
+    updateStatus();
+    maybeBotMove();
+  }
+
+  // ---------- Clock ----------
+  function startClock(){
+    clearInterval(clockTimer);
+    clockTimer = setInterval(()=>{
+      if(!gameActive) return;
+      const turn = game.turn();
+      clocks[turn] = Math.max(0, clocks[turn]-1);
+      renderClocks();
+      if(clocks[turn]<=0){
+        endGame((turn==='w'?'Black':'White') + ' wins on time.');
+      }
+    },1000);
+  }
+  function fmt(s){
+    const m = Math.floor(s/60), sec = s%60;
+    return m+':'+String(sec).padStart(2,'0');
+  }
+  function renderClocks(){
+    if(clockMinutes<=0) return;
+    const topColor = boardFlipped ? 'w' : 'b';
+    const bottomColor = boardFlipped ? 'b' : 'w';
+    clockTop.textContent = fmt(clocks[topColor]);
+    clockBottom.textContent = fmt(clocks[bottomColor]);
+    [clockTop,clockBottom].forEach(el=>el.classList.remove('active','low'));
+    const activeEl = game.turn()===topColor ? clockTop : clockBottom;
+    activeEl.classList.add('active');
+    if(clocks.w<=20) (topColor==='w'?clockTop:clockBottom).classList.add('low');
+    if(clocks.b<=20) (topColor==='b'?clockTop:clockBottom).classList.add('low');
+  }
+
+  // ---------- Rendering ----------
+  function squareName(rank, file){ return FILES[file] + (rank+1); }
+
+  function renderBoard(){
+    boardEl.innerHTML = '';
+    // rank 8 down to 1 normally; flipped reverses
+    const ranks = boardFlipped ? [0,1,2,3,4,5,6,7] : [7,6,5,4,3,2,1,0];
+    const files = boardFlipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
+
+    const inCheckColor = game.in_check() ? game.turn() : null;
+    let kingSquareInCheck = null;
+    if(inCheckColor){
+      const board = game.board();
+      for(let r=0;r<8;r++) for(let f=0;f<8;f++){
+        const p = board[r][f];
+        if(p && p.type==='k' && p.color===inCheckColor){
+          kingSquareInCheck = FILES[f] + (8-r);
+        }
+      }
+    }
+
+    ranks.forEach(r=>{
+      files.forEach(f=>{
+        const sqName = squareName(r,f);
+        const isLight = (r+f)%2===1;
+        const div = document.createElement('div');
+        div.className = 'sq ' + (isLight?'light':'dark');
+        div.dataset.square = sqName;
+
+        if(f===files[0]){
+          const c = document.createElement('div');
+          c.className='coord'; c.textContent = (r+1);
+          div.appendChild(c);
+        }
+
+        const piece = game.get(sqName);
+        if(piece){
+          const glyph = document.createElement('span');
+          glyph.className = 'piece ' + (piece.color==='w'?'white':'black');
+          glyph.textContent = PIECE_GLYPH[piece.color][piece.type];
+          div.appendChild(glyph);
+        }
+
+        if(selectedSquare === sqName) div.classList.add('selected');
+        if(lastMove && (lastMove.from===sqName || lastMove.to===sqName)) div.classList.add('last-move');
+        if(kingSquareInCheck === sqName) div.classList.add('check');
+
+        if(legalTargets.includes(sqName)){
+          const marker = document.createElement('div');
+          marker.className = piece ? 'ring' : 'dot';
+          div.appendChild(marker);
+        }
+
+        div.addEventListener('click', ()=>onSquareClick(sqName));
+        boardEl.appendChild(div);
+      });
+    });
+
+    renderClocks();
+  }
+
+  function updateStatus(){
+    if(!gameActive) return;
+    const turn = game.turn();
+    turnDot.className = 'turn-dot' + (turn==='b' ? ' b':'');
+    if(game.in_checkmate()){
+      endGame((turn==='w'?'Black':'White') + ' wins by checkmate.');
+      return;
+    }
+    if(game.in_stalemate()){ endGame('Draw by stalemate.'); return; }
+    if(game.in_threefold_repetition()){ endGame('Draw by repetition.'); return; }
+    if(game.insufficient_material()){ endGame('Draw — insufficient material.'); return; }
+    if(game.in_draw()){ endGame('Draw by the 50-move rule.'); return; }
+
+    turnLabel.textContent = (turn==='w'?'White':'Black') + ' to move' + (game.in_check() ? ' — check!' : '');
+  }
+
+  function endGame(message){
+    gameActive = false;
+    clearInterval(clockTimer);
+    resultBanner.textContent = message;
+    resultBanner.classList.add('show');
+    turnLabel.textContent = 'Game over';
+  }
+
+  function renderHistory(){
+    const hist = game.history();
+    historyEl.innerHTML = '';
+    for(let i=0;i<hist.length;i+=2){
+      const num = document.createElement('div');
+      num.className='num'; num.textContent = (i/2+1)+'.';
+      const white = document.createElement('div');
+      white.className='mv'; white.textContent = hist[i] || '';
+      const black = document.createElement('div');
+      black.className='mv'; black.textContent = hist[i+1] || '';
+      historyEl.appendChild(num); historyEl.appendChild(white); historyEl.appendChild(black);
+    }
+    historyEl.scrollTop = historyEl.scrollHeight;
+  }
+
+  function renderCaptured(){
+    capMeEl.innerHTML=''; capBotEl.innerHTML='';
+    const hist = game.history({verbose:true});
+    hist.forEach(m=>{
+      if(!m.captured) return;
+      const capturedColor = m.color==='w' ? 'b' : 'w';
+      const glyph = PIECE_GLYPH[capturedColor][m.captured];
+      const span = document.createElement('span');
+      span.textContent = glyph;
+      if(m.color === playerColor) capMeEl.appendChild(span);
+      else capBotEl.appendChild(span);
+    });
+  }
+
+  // ---------- Interaction ----------
+  function onSquareClick(sqName){
+    if(!gameActive) return;
+    if(game.turn() !== playerColor) return; // not player's turn
+
+    const piece = game.get(sqName);
+
+    if(selectedSquare && legalTargets.includes(sqName)){
+      makePlayerMove(selectedSquare, sqName);
+      selectedSquare = null; legalTargets = [];
+      renderBoard();
+      return;
+    }
+
+    if(piece && piece.color === playerColor){
+      selectedSquare = sqName;
+      legalTargets = game.moves({square:sqName, verbose:true}).map(m=>m.to);
+    } else {
+      selectedSquare = null; legalTargets = [];
+    }
+    renderBoard();
+  }
+
+  function makePlayerMove(from,to){
+    const moves = game.moves({square:from, verbose:true});
+    const match = moves.find(m=>m.to===to);
+    if(!match) return;
+    let promotion = undefined;
+    if(match.flags.includes('p')) promotion = 'q'; // auto-promote to queen for simplicity
+    game.move({from, to, promotion});
+    lastMove = {from,to};
+    renderHistory();
+    renderCaptured();
+    renderBoard();
+    updateStatus();
+    if(gameActive) maybeBotMove();
+  }
+
+  function undoMove(){
+    if(!gameActive){ /* allow undo after game over to keep exploring */ }
+    // undo bot move and player move (one full turn), if possible
+    const h = game.history();
+    if(h.length===0) return;
+    game.undo();
+    if(game.history().length>0 && game.turn() !== playerColor){
+      game.undo();
+    }
+    gameActive = true;
+    resultBanner.classList.remove('show');
+    selectedSquare=null; legalTargets=[];
+    const h2 = game.history({verbose:true});
+    lastMove = h2.length ? {from:h2[h2.length-1].from, to:h2[h2.length-1].to} : null;
+    renderHistory(); renderCaptured(); renderBoard(); updateStatus();
+  }
+
+  // ---------- Bot move ----------
+  function maybeBotMove(){
+    if(!gameActive) return;
+    if(game.turn() === playerColor) return;
+    turnLabel.textContent = (game.turn()==='w'?'White':'Black') + ' (' + currentBot.name + ') is thinking…';
+    setTimeout(()=>{
+      const move = chooseBotMove(currentBot);
+      if(move){
+        game.move(move);
+        lastMove = {from:move.from, to:move.to};
+        renderHistory();
+        renderCaptured();
+        renderBoard();
+        updateStatus();
+      }
+    }, 60); // tiny delay so "thinking" label paints
+  }
+
+  // ---------- Engine: negamax with alpha-beta + iterative deepening ----------
+  const PST_PAWN = [
+     0,  0,  0,  0,  0,  0,  0,  0,
+    50, 50, 50, 50, 50, 50, 50, 50,
+    10, 10, 20, 30, 30, 20, 10, 10,
+     5,  5, 10, 25, 25, 10,  5,  5,
+     0,  0,  0, 20, 20,  0,  0,  0,
+     5, -5,-10,  0,  0,-10, -5,  5,
+     5, 10, 10,-20,-20, 10, 10,  5,
+     0,  0,  0,  0,  0,  0,  0,  0
+  ];
+  const PST_KNIGHT = [
+    -50,-40,-30,-30,-30,-30,-40,-50,
+    -40,-20,  0,  0,  0,  0,-20,-40,
+    -30,  0, 10, 15, 15, 10,  0,-30,
+    -30,  5, 15, 20, 20, 15,  5,-30,
+    -30,  0, 15, 20, 20, 15,  0,-30,
+    -30,  5, 10, 15, 15, 10,  5,-30,
+    -40,-20,  0,  5,  5,  0,-20,-40,
+    -50,-40,-30,-30,-30,-30,-40,-50
+  ];
+  const PST_BISHOP = [
+    -20,-10,-10,-10,-10,-10,-10,-20,
+    -10,  0,  0,  0,  0,  0,  0,-10,
+    -10,  0,  5, 10, 10,  5,  0,-10,
+    -10,  5,  5, 10, 10,  5,  5,-10,
+    -10,  0, 10, 10, 10, 10,  0,-10,
+    -10, 10, 10, 10, 10, 10, 10,-10,
+    -10,  5,  0,  0,  0,  0,  5,-10,
+    -20,-10,-10,-10,-10,-10,-10,-20
+  ];
+  const PST_ROOK = [
+     0,  0,  0,  0,  0,  0,  0,  0,
+     5, 10, 10, 10, 10, 10, 10,  5,
+    -5,  0,  0,  0,  0,  0,  0, -5,
+    -5,  0,  0,  0,  0,  0,  0, -5,
+    -5,  0,  0,  0,  0,  0,  0, -5,
+    -5,  0,  0,  0,  0,  0,  0, -5,
+    -5,  0,  0,  0,  0,  0,  0, -5,
+     0,  0,  0,  5,  5,  0,  0,  0
+  ];
+  const PST_QUEEN = [
+    -20,-10,-10, -5, -5,-10,-10,-20,
+    -10,  0,  0,  0,  0,  0,  0,-10,
+    -10,  0,  5,  5,  5,  5,  0,-10,
+     -5,  0,  5,  5,  5,  5,  0, -5,
+      0,  0,  5,  5,  5,  5,  0, -5,
+    -10,  5,  5,  5,  5,  5,  0,-10,
+    -10,  0,  5,  0,  0,  0,  0,-10,
+    -20,-10,-10, -5, -5,-10,-10,-20
+  ];
+  const PST_KING = [
+    -30,-40,-40,-50,-50,-40,-40,-30,
+    -30,-40,-40,-50,-50,-40,-40,-30,
+    -30,-40,-40,-50,-50,-40,-40,-30,
+    -30,-40,-40,-50,-50,-40,-40,-30,
+    -20,-30,-30,-40,-40,-30,-30,-20,
+    -10,-20,-20,-20,-20,-20,-20,-10,
+     20, 20,  0,  0,  0,  0, 20, 20,
+     20, 30, 10,  0,  0, 10, 30, 20
+  ];
+  const PST = { p:PST_PAWN, n:PST_KNIGHT, b:PST_BISHOP, r:PST_ROOK, q:PST_QUEEN, k:PST_KING };
+  const VALUE = { p:100, n:320, b:330, r:500, q:900, k:20000 };
+
+  function evaluateBoard(chessGame){
+    // returns score from White's perspective (positive = good for White)
+    const board = chessGame.board();
+    let score = 0;
+    for(let r=0;r<8;r++){
+      for(let f=0;f<8;f++){
+        const piece = board[r][f];
+        if(!piece) continue;
+        const idx = piece.color==='w' ? (r*8+f) : ((7-r)*8+f);
+        const val = VALUE[piece.type] + PST[piece.type][idx];
+        score += piece.color==='w' ? val : -val;
+      }
+    }
+    return score;
+  }
+
+  function orderMoves(moves){
+    // captures first, MVV-LVA-ish
+    return moves.slice().sort((a,b)=>{
+      const av = a.captured ? (VALUE[a.captured] - VALUE[a.piece]/10) : -1;
+      const bv = b.captured ? (VALUE[b.captured] - VALUE[b.piece]/10) : -1;
+      return bv - av;
+    });
+  }
+
+  function negamax(chessGame, depth, alpha, beta, colorSign, deadline){
+    if(Date.now() > deadline) throw 'timeout';
+    if(depth===0 || chessGame.game_over()){
+      return colorSign * evaluateBoard(chessGame);
+    }
+    const moves = orderMoves(chessGame.moves({verbose:true}));
+    if(moves.length===0) return colorSign * evaluateBoard(chessGame);
+
+    let best = -Infinity;
+    for(const m of moves){
+      chessGame.move(m);
+      const score = -negamax(chessGame, depth-1, -beta, -alpha, -colorSign, deadline);
+      chessGame.undo();
+      if(score > best) best = score;
+      if(best > alpha) alpha = best;
+      if(alpha >= beta) break; // prune
+    }
+    return best;
+  }
+
+  function chooseBotMove(bot){
+    const moves = game.moves({verbose:true});
+    if(moves.length===0) return null;
+
+    // Random blunder chance for weaker bots: sometimes just play a reasonable-ish random move
+    if(Math.random() < bot.blunder){
+      // pick among the moves, weighted slightly away from obviously terrible (still random)
+      return moves[Math.floor(Math.random()*moves.length)];
+    }
+
+    const colorSign = game.turn()==='w' ? 1 : -1;
+    const deadline = Date.now() + bot.time;
+    let bestMove = moves[0];
+    let bestScore = -Infinity;
+
+    try{
+      for(let depth=1; depth<=bot.depth; depth++){
+        let localBest = -Infinity;
+        let localBestMove = null;
+        const ordered = orderMoves(moves);
+        for(const m of ordered){
+          game.move(m);
+          const score = -negamax(game, depth-1, -Infinity, Infinity, -colorSign, deadline);
+          game.undo();
+          if(score > localBest){
+            localBest = score;
+            localBestMove = m;
+          }
+        }
+        if(localBestMove){
+          bestMove = localBestMove;
+          bestScore = localBest;
+        }
+        if(Date.now() > deadline) break;
+      }
+    } catch(e){
+      // timed out mid-search; bestMove holds the last fully-completed depth's choice
+    }
+    return bestMove;
+  }
+
+  // ---------- Boot ----------
+  startNewGame();
+})();
+</script>
+</body>
+</html>
